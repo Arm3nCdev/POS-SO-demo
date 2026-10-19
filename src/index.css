@@ -1,0 +1,165 @@
+@import url('https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Inter:wght@300;400;500;600;700;800&family=Share+Tech+Mono&display=swap');
+@import "tailwindcss";
+
+:root {
+  --bg-main: #0a0d14;
+  --bg-card: #121824;
+  --bg-card-glass: rgba(18, 24, 36, 0.75);
+  --border-color: rgba(255, 255, 255, 0.08);
+  --accent-cyan: #00f0ff;
+  --accent-green: #10b981;
+  --accent-blue: #3b82f6;
+  --accent-purple: #8b5cf6;
+  --accent-yellow: #f59e0b;
+  --accent-red: #ef4444;
+  --text-main: #f3f4f6;
+  --text-muted: #9ca3af;
+  --pos-body-bg: #1e2532;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background-color: var(--bg-main);
+  color: var(--text-main);
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  overflow-x: hidden;
+  min-height: 100vh;
+}
+
+/* Custom Scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.2);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+/* Code & Tech font */
+.font-mono {
+  font-family: 'Fira Code', 'Share Tech Mono', monospace;
+}
+
+/* POS Physical Device Container */
+.pos-terminal-frame {
+  background: linear-gradient(145deg, #1b212d 0%, #11151f 100%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 
+    0 25px 50px -12px rgba(0, 0, 0, 0.8),
+    0 0 30px rgba(0, 240, 255, 0.05),
+    inset 0 1px 1px rgba(255, 255, 255, 0.1);
+  border-radius: 28px;
+  padding: 24px;
+  position: relative;
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+/* Thermal Printer Feed Animation */
+@keyframes printFeed {
+  0% {
+    max-height: 0px;
+    opacity: 0;
+    transform: translateY(-20px);
+  }
+  100% {
+    max-height: 500px;
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.receipt-paper {
+  background: #fdfbf7;
+  color: #111827;
+  font-family: 'Share Tech Mono', monospace;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+  animation: printFeed 1.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  border-bottom: 3px dashed #cbd5e1;
+}
+
+/* Card Swipe Slot & Animation */
+.card-swipe-groove {
+  background: linear-gradient(180deg, #090c12 0%, #171d2a 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 2px 5px rgba(0,0,0,0.8);
+}
+
+@keyframes swipeCard {
+  0% { transform: translateY(-100%); opacity: 0; }
+  50% { opacity: 1; }
+  100% { transform: translateY(100%); opacity: 0; }
+}
+
+.swiping-card-anim {
+  animation: swipeCard 0.8s ease-in-out infinite;
+}
+
+/* EMV Chip Pulse */
+@keyframes chipGlow {
+  0%, 100% { box-shadow: 0 0 5px rgba(245, 158, 11, 0.4); }
+  50% { box-shadow: 0 0 18px rgba(245, 158, 11, 0.9); }
+}
+
+.chip-inserted-glow {
+  animation: chipGlow 1.5s infinite;
+}
+
+/* NFC Radar Ripples */
+@keyframes nfcRipple {
+  0% { transform: scale(0.8); opacity: 1; }
+  100% { transform: scale(1.6); opacity: 0; }
+}
+
+.nfc-wave {
+  animation: nfcRipple 1.8s cubic-bezier(0, 0.2, 0.8, 1) infinite;
+}
+
+/* Metallic Tactile Button Effects */
+.pos-keypad-btn {
+  background: linear-gradient(180deg, #2a3447 0%, #1a202c 100%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  transition: all 0.08s ease;
+  user-select: none;
+}
+.pos-keypad-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), inset 0 1px 3px rgba(0, 0, 0, 0.6);
+  background: linear-gradient(180deg, #1a202c 0%, #2a3447 100%);
+}
+
+.pos-btn-clear {
+  background: linear-gradient(180deg, #d97706 0%, #b45309 100%);
+  color: white;
+}
+.pos-btn-cancel {
+  background: linear-gradient(180deg, #dc2626 0%, #991b1b 100%);
+  color: white;
+}
+.pos-btn-enter {
+  background: linear-gradient(180deg, #059669 0%, #047857 100%);
+  color: white;
+}
+
+/* Glowing Neon Borders */
+.glow-cyan {
+  box-shadow: 0 0 15px rgba(0, 240, 255, 0.3);
+}
+.glow-green {
+  box-shadow: 0 0 15px rgba(16, 185, 129, 0.4);
+}
+.glow-red {
+  box-shadow: 0 0 15px rgba(239, 68, 68, 0.4);
+}
