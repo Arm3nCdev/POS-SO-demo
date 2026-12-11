@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PayOS - Emulador POS y Smartphone Bancario</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+
+  <!-- Contenedor Principal Centrado: POS y Smartphone -->
+  <div class="simulation-stage">
+
+    <!-- ==============================================
+         1. EMULACIÓN DE LA TERMINAL POS FÍSICA
+         ============================================== -->
+    <div class="pos-device-wrapper">
+      
+      <!-- Impresora Térmica en la parte superior -->
+      <div class="printer-container">
+        <div class="printer-paper-slot"></div>
+        <div class="thermal-ticket" id="thermalTicket">
+          <div class="ticket-header">
+            <span>SUPERMERCADO CENTRAL S.A.</span>
+            <small>RUC: 80012345-6 • ASUNCIÓN</small>
+          </div>
+          <div class="ticket-body" id="ticketBody">
+========================================
+       TERMINAL DE COBRO LISTA
+========================================
+TID: TID-0042      LOTE: #000001
+FECHA: --/--/----  HORA: --:--:--
+----------------------------------------
+Ingrese un monto y presione ACEPTAR
+para iniciar la transacción.
+========================================
+          </div>
+          <button class="btn-tear-ticket" id="btnTearTicket" title="Arrancar comprobante">✂ Arrancar Recibo</button>
+        </div>
+      </div>
+
+      <!-- Chasis del POS -->
+      <div class="pos-chassis">
+        
+        <!-- Marca y LEDs superiores -->
+        <div class="pos-branding-bar">
+          <div class="pos-brand-logo">PayOS <span>PRO</span></div>
+          <div class="pos-status-leds">
+            <span class="led led-green" title="Conexión en línea"></span>
+            <span class="led led-blue" title="Lector de chip activo"></span>
+            <span class="led led-yellow" title="NFC listo"></span>
+          </div>
+        </div>
+
+        <!-- Pantalla LCD retroiluminada -->
+        <div class="pos-lcd-screen">
+          <div class="lcd-header">
+            <span id="lcdMerchant">SUPERMERCADO CENTRAL</span>
+            <span id="lcdClock">12:00:00</span>
+          </div>
+
+          <div class="lcd-main">
+            <div class="lcd-label">IMPORTE A COBRAR</div>
+            <div class="lcd-amount-row">
+              <span class="lcd-currency">Gs.</span>
+              <span class="lcd-amount" id="lcdAmountDisplay">150.000</span>
+            </div>
+            <div class="lcd-message-bar" id="lcdStatus">LISTO PARA COBRAR</div>
+          </div>
+
+          <div class="lcd-footer">
+            <span id="lcdBatchInfo">LOTE #000001</span>
+            <span id="lcdEntryMode">MODALIDAD: CHIP</span>
+          </div>
+        </div>
+
+        <!-- Ranuras Físicas & Métodos de Lectura -->
+        <div class="pos-methods-bar">
+          <button class="pos-method-tab active" data-method="CHIP">
+            <i>💳</i> Chip
+          </button>
+          <button class="pos-method-tab" data-method="CONTACTLESS">
+            <i>📶</i> Contactless
+          </button>
+          <button class="pos-method-tab" data-method="BANDA">
+            <i>🧲</i> Banda
+          </button>
+          <button class="pos-method-tab" data-method="QR">
+            <i>📱</i> QR
+          </button>
+        </div>
+
+        <!-- Tarjeta o Medio Seleccionado -->
+        <div class="pos-card-selector-row">
+          <label for="posSelectCard">Tarjeta:</label>
+          <select id="posSelectCard" class="pos-card-select"></select>
+        </div>
+
+        <!-- Teclado Físico POS (Goma Sellada) -->
+        <div class="pos-keypad">
+          <button class="key-btn key-digit" data-key="1">1</button>
+          <button class="key-btn key-digit" data-key="2">2</button>
+          <button class="key-btn key-digit" data-key="3">3</button>
+          
+          <button class="key-btn key-digit" data-key="4">4</button>
+          <button class="key-btn key-digit" data-key="5">5</button>
+          <button class="key-btn key-digit" data-key="6">6</button>
+          
+          <button class="key-btn key-digit" data-key="7">7</button>
+          <button class="key-btn key-digit" data-key="8">8</button>
+          <button class="key-btn key-digit" data-key="9">9</button>
+          
+          <button class="key-btn key-action-clear" id="btnKeyClear">CORREGIR</button>
+          <button class="key-btn key-digit" data-key="0">0</button>
+          <button class="key-btn key-action-cancel" id="btnKeyCancel">CANCELAR</button>
+
+          <!-- Tecla Verde de Aceptar / Procesar -->
+          <button class="key-btn key-action-enter" id="btnKeyEnter">
+            <span>ENTRAR / COBRAR</span>
+          </button>
+        </div>
+
+        <!-- Menú Rápido Operativo del POS -->
+        <div class="pos-footer-actions">
+          <button class="btn-pos-subaction" id="btnPosCloseBatch" title="Cierre operativo de turno del comercio (MTI 0500)">
+            🔒 Cierre Lote
+          </button>
+          <button class="btn-pos-subaction" id="btnToggleTimeout" title="Simula falta de respuesta para activar reversa automática MTI 0420">
+            ⏱️ Modo Timeout: <strong id="lblTimeoutStatus">OFF</strong>
+          </button>
+        </div>
+
+        <!-- Ranura física inferior para tarjeta chip -->
+        <div class="pos-chip-slot">
+          <div class="slot-cut"></div>
+          <span>RANURA DE CHIP EMV (ISO-7816)</span>
+        </div>
+
+      </div>
+    </div>
+
+
+    <!-- ==============================================
+         2. EMULACIÓN DEL TELÉFONO MÓVIL FICTICIO
+         ============================================== -->
+    <div class="phone-device-wrapper">
+      <div class="smartphone">
+        
+        <!-- Marco superior y notch -->
+        <div class="phone-speaker"></div>
+        <div class="phone-notch">
+          <div class="camera-lens"></div>
+        </div>
+
+        <!-- Pantalla del smartphone -->
+        <div class="phone-screen">
+          
+          <!-- Barra de estado del sistema operativo móvil -->
+          <div class="phone-status-bar">
+            <span class="phone-time" id="phoneTime">20:30</span>
+            <div class="phone-icons">
+              <span>📶 5G</span>
+              <span>🔋 96%</span>
+            </div>
+          </div>
+
+          <!-- Notificación Push Flotante -->
+          <div class="phone-push-notification hidden" id="phonePush">
+            <div class="push-header">
+              <span class="push-app-name">🏦 App Bancaria</span>
+              <span class="push-time">Ahora</span>
+            </div>
+            <div class="push-msg" id="pushMessage">Transferencia realizada con éxito</div>
+          </div>
+
+          <!-- Aplicación Bancaria en pantalla -->
+          <div class="banking-app">
+            
+            <!-- Cabecera de la App Banco -->
+            <div class="bank-app-header">
+              <div class="bank-avatar">👤</div>
+              <div>
+                <div class="bank-user-name" id="bankUserName">CARLOS GÓMEZ</div>
+                <div class="bank-name-label" id="bankNameLabel">Banco Familiar</div>
+              </div>
+            </div>
+
+            <!-- Tarjeta Virtual / Saldo de Cuenta -->
+            <div class="bank-account-card">
+              <div class="card-brand" id="bankCardBrand">VISA</div>
+              <div class="account-balance-label">Saldo / Cupo Disponible</div>
+              <div class="account-balance-amount" id="bankAccountBalance">Gs. 4.250.000</div>
+              <div class="account-number" id="bankCardMasked">4532 •••• •••• 5678</div>
+            </div>
+
+            <!-- Sección de Pago QR Dinámico -->
+            <div class="phone-qr-stage">
+              <div class="qr-card-title">📱 Pago con QR Dinámico (SIPAP / SPI)</div>
+              
+              <div class="qr-visual-box" id="qrVisualBox">
+                <div class="qr-idle-content" id="qrIdleContent">
+                  <div class="qr-icon-big">📸</div>
+                  <p>Seleccione <strong>"QR"</strong> en el POS para escanear y pagar directamente desde su cuenta.</p>
+                </div>
+                <div class="qr-active-content hidden" id="qrActiveContent">
+                  <div class="qr-code-graphic">
+                    <div class="qr-corner top-left"></div>
+                    <div class="qr-corner top-right"></div>
+                    <div class="qr-corner bottom-left"></div>
+                    <div class="qr-inner-pattern"></div>
+                  </div>
+                  <div class="qr-payment-details">
+                    <span class="qr-merchant">SUPERMERCADO CENTRAL S.A.</span>
+                    <strong class="qr-amount-text" id="qrAmountDisplay">Gs. 150.000</strong>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Botón de Confirmación en la App Móvil -->
+              <button class="btn-phone-pay-action hidden" id="btnPhoneConfirmPayment">
+                💸 PAGAR AHORA CON QR
+              </button>
+            </div>
+
+            <!-- Tarjeta informativa educativa en la app -->
+            <div class="phone-footer-hint">
+              <strong>💡 Circuito Móvil:</strong>
+              <p>Al pagar con QR, la app debita directamente el saldo de la cuenta bancaria del cliente y emite un Webhook instantáneo al terminal POS.</p>
+            </div>
+
+          </div>
+
+          <!-- Barra de navegación por gestos -->
+          <div class="phone-home-indicator"></div>
+        </div>
+
+      </div>
+    </div>
+
+  </div>
+
+  <script src="/static/js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Descripción del proyecto para Maven y para los editores (IntelliJ, Eclipse, VS Code).
+  Es opcional: con ejecutar.bat alcanza. El proyecto no tiene dependencias externas.
+  Las pruebas se ejecutan con probar.bat, porque no usan JUnit.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>py.payos</groupId>
+  <artifactId>payos</artifactId>
+  <version>6.0</version>
+  <properties>
+    <maven.compiler.release>17</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+  </properties>
+</project>

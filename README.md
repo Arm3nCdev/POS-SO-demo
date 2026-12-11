@@ -1,148 +1,79 @@
-# PayOS Embedded Kernel (v4.2) — Simulador de Terminal POS FinTech
+# PayOS 6.0 – Simulador de un POS de cobranza en Paraguay
 
-Sistema Operativo Empotrado de Cobranza FinTech y Emulación de Hardware Terminal POS con arquitectura de enrutamiento dual, criptografía DUKPT, tramas ISO-8583, pagos con código QR directo y conciliación de lotes.
+Programa didáctico en **Java 17** que muestra qué ocurre desde que el cajero carga un importe hasta que el comercio cobra: el POS, la red, la procesadora, los bancos y la liquidación.
 
----
+Es una simulación. No mueve dinero, no se conecta con ninguna procesadora y todos los clientes, tarjetas y claves son inventados.
 
-## 🚀 Descripción del Proyecto
+## Cómo usarlo
 
-**PayOS** es una plataforma de simulación interactiva de alta fidelidad que emula el funcionamiento interno de un sistema operativo empotrado para terminales de pago (POS / *Point of Sale*). 
+Hace falta un JDK 17 o superior. No hay que instalar nada más.
 
-El proyecto demuestra de forma práctica y visual cómo fluyen las transacciones monetarias a través del ecosistema bancario, distinguiendo claramente los canales de autorización entre instrumentos de **Crédito**, **Débito** y **Pagos QR**.
+| Archivo | Qué hace |
+| :--- | :--- |
+| `ejecutar.bat` | Compila, inicia el programa y abre `http://127.0.0.1:8080` |
+| `ejecutar.bat 9090` | Lo mismo, en otro puerto |
+| `probar.bat` | Ejecuta las 24 pruebas automáticas |
 
----
+Para cobrar: escriba el importe, presione **ENTRAR**, escriba el PIN y presione **ENTRAR** otra vez.
 
-## 📌 Reglas de Enrutamiento y Lógica FinTech Implementada
+| Tarjeta de prueba | PIN | Para mostrar |
+| :--- | :--- | :--- |
+| Visa Crédito | 1234 | Venta normal y cuotas |
+| Mastercard Débito | 4321 | Venta con débito y QR |
+| Visa Débito (poco saldo) | 1111 | Fondos insuficientes (código 51) |
+| Mastercard Crédito (vencida) | 2222 | Tarjeta vencida (código 54) |
 
-El núcleo del sistema implementa tres flujos financieros fundamentales:
-
-### 1. 💳 Tarjeta de Crédito (Flujo con Procesadora Adquirente)
-* **Ruta:** `POS ➔ Módulo HSM DUKPT ➔ Procesadora (Fiserv / Transbank) ➔ Banco Emisor`
-* **Lógica:**
-  * El POS captura el PAN y fecha de expiración. El módulo de seguridad criptográfico HSM genera un **PIN Block** cifrado mediante el algoritmo **DUKPT con AES-128**.
-  * El Kernel genera la trama **ISO-8583 (MTI 0200)** de solicitud de autorización financiera.
-  * La transacción viaja a la **Procesadora Adquirente** seleccionada (Fiserv, Transbank, VisaNet o Redecard).
-  * **La Procesadora consulta al Banco Emisor si la tarjeta cuenta con cupo / línea de crédito disponible.**
-  * Si el cupo es suficiente, el Banco y la Procesadora descuentan el crédito utilizado y retornan la trama de aprobación **ISO-8583 (MTI 0210)** con código de respuesta `00` y código de autorización de 6 dígitos.
-  * **Conmutación por Fallo (*Failover*):** Si la procesadora primaria es dada de baja, el Kernel conmuta automáticamente a una red de contingencia para garantizar alta disponibilidad.
-
-### 2. 🏧 Tarjeta de Débito (Flujo Directo a Red Bancaria)
-* **Ruta:** `POS ➔ Módulo HSM DUKPT ➔ Switch Interbancario ➔ Banco Emisor Directo`
-* **Lógica:**
-  * El POS transmite la solicitud directamente al switch del **Banco Emisor** (omitiendo la red adquirente de crédito).
-  * **El Banco Emisor valida directamente en tiempo real si el cliente tiene saldo suficiente en su cuenta corriente o de ahorros.**
-  * Si el saldo es suficiente, se debita el monto inmediatamente de la cuenta del cuentahabiente y se emite la autorización.
-
-### 3. 📱 Pago con Código QR EMVCo (Directo al Banco — Sin Procesadora)
-* **Ruta:** `POS (Display QR) ➔ App Móvil Bancaria ➔ Servidor Central del Banco Emisor`
-* **Lógica:**
-  * El terminal POS proyecta en su pantalla un código QR dinámico estándar **EMVCo** con el monto exacto, identificador de comercio y terminal.
-  * El cliente escanea el código QR desde la **App de su Banco** (simulada en la pestaña interactiva del smartphone).
-  * **La App del Banco consulta y debita directamente el saldo en los servidores del banco emisor, sin pasar por la red de la procesadora de tarjetas.**
-  * El banco emisor confirma la transferencia al POS en tiempo real mediante un Webhook/Push Callback, completando la venta e imprimiendo los recibos al instante.
-
----
-
-## 🛠️ Arquitectura del Sistema
-
-El proyecto está diseñado bajo un modelo desacoplado:
+## Cómo está organizado
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                       PAYOS SYSTEM                          │
-├──────────────────────────────┬──────────────────────────────┤
-│     FRONTEND (React 19)      │      BACKEND / KERNEL        │
-├──────────────────────────────┼──────────────────────────────┤
-│ • Terminal POS Físico        │ • HAL Drivers (ISO-7816, NFC)│
-│ • Impresora Térmica Dual     │ • Motor Criptográfico DUKPT  │
-│ • GUI Pantalla Táctil        │ • Tramas ISO-8583 (0200/0210)│
-│ • Topología de Red en Vivo   │ • Enrutador Dual + Failover  │
-│ • Inspector ISO-8583         │ • Cola Offline Store&Forward │
-│ • App Smartphone Simulador   │ • Reversas de Anulación 0400 │
-│ • Panel de Banco y Tarjetas  │ • Cierre de Lote (0500)      │
-│ • Web Audio Synthesizer      │ • Generador Recibos Térmicos │
-└──────────────────────────────┴──────────────────────────────┘
+TerminalPos ──► CanalSimulado ──► SwitchProcesador ──► BancoEmisor ──► CuentaCliente
+ (comercio)        (red)            (procesadora)        (banco)         (saldo)
 ```
 
-### 1. El Backend (Embedded Kernel Engine)
-Ubicado en [`src/services/`](file:///src/services/):
-* **[`posKernel.js`](file:///src/services/posKernel.js):** 
-  * Clase singleton `POSKernelEngine` que gestiona el ciclo transaccional completo.
-  * Manejo de drivers HAL para Chip EMV (`ISO-7816`), Banda Magnética (`MSR Track 2`), Contactless (`NFC 13.56 MHz`), Pantalla y Teclado.
-  * Módulo criptográfico HSM con derivación de claves DUKPT incremental (KSN).
-  * Construcción de tramas ISO-8583: `MTI 0200` (Solicitud), `MTI 0210` (Aprobación), `MTI 0400` (Reversa por anulación) y `MTI 0500` (Liquidación de lote).
-  * Almacenamiento seguro en cola **Offline (Store & Forward)** ante caídas de internet.
-  * Proceso de **Anulación (Void)** con reintegro automático de fondos/cupo.
-  * Proceso de **Cierre de Lote (Batch Settlement)** con balance contable.
-* **[`audioService.js`](file:///src/services/audioService.js):**
-  * Sintetizador de audio por Web Audio API para reproducir los sonidos mecánicos de teclado, inserción de chip, sonido de tap contactless, campanilla de aprobación y alarma de error.
-* **[`posData.js`](file:///src/constants/posData.js):**
-  * Base de datos de tarjetas de crédito/débito, procesadoras adquirentes y redes bancarias.
-
-### 2. El Frontend (Terminal POS & Dashboard de Telemetría)
-Ubicado en [`src/components/`](file:///src/components/):
-* **[`POSTerminal.jsx`](file:///src/components/POSTerminal.jsx):** Chasis físico del hardware POS con ranura de salida de papel térmico, pestaña para alternar entre *Copia Comercio* y *Copia Cliente*, botón para arrancar el comprobante, lector NFC superior, ranura MSR lateral, teclado táctil y ranura inferior de chip.
-* **[`POSScreenGUI.jsx`](file:///src/components/POSScreenGUI.jsx):** Pantalla LCD del POS con estados reactivos (*Ingreso de Monto, Selección de Medio, Entrada de PIN, Pantalla QR, Procesando y Resultados*).
-* **[`ArchitectureFlow.jsx`](file:///src/components/ArchitectureFlow.jsx):** Diagrama interactivo de los 4 nodos de red (POS, HSM, Procesadora y Banco) con desglose técnico de protocolos y estándares de seguridad.
-* **[`TransactionAuditHistory.jsx`](file:///src/components/TransactionAuditHistory.jsx):** Libro de auditoría transaccional, reversa de ventas, sincronización de cola offline, liquidación de lote e **Inspector de tramas ISO-8583 campo por campo**.
-* **[`BankProcessorConfig.jsx`](file:///src/components/BankProcessorConfig.jsx):** Tablero para editar saldos, cupos de crédito, PINs, ajustar la latencia de red (80ms, 300ms, 1500ms) y simular caídas de procesadoras.
-* **[`BankAppSimulator.jsx`](file:///src/components/BankAppSimulator.jsx):** Emulador interactivo de smartphone para escanear el QR proyectado en el POS y confirmar el débito directo con notificaciones push.
-
----
-
-## ⌨️ Control por Teclado Físico del Ordenador
-
-Puedes operar la terminal directamente usando las teclas de tu computador:
-* **`0` al `9`:** Ingreso de monto y clave PIN.
-* **`Enter`:** Aceptar / Confirmar operación (Botón Verde).
-* **`Backspace` / `Delete`:** Corregir dígito (Botón Amarillo).
-* **`Escape`:** Cancelar / Anular operación (Botón Rojo).
-
----
-
-## 💻 Pila Tecnológica
-
-* **Núcleo:** React 19, JavaScript ES2022+
-* **Empaquetador y Dev Server:** Vite 8
-* **Estilos:** Tailwind CSS v4 (`@tailwindcss/vite`) + CSS personalizado
-* **Iconografía:** Lucide React
-* **Generador QR:** QRCode
-* **Efectos:** Canvas Confetti
-* **Audio:** Web Audio API (Sintetizador de frecuencias integrado sin librerías pesadas)
-* **Linter:** Oxlint
-
----
-
-## 📦 Instalación y Puesta en Marcha
-
-### Prerrequisitos
-* Node.js 18 o superior.
-* npm o pnpm.
-
-### 1. Clonar el repositorio
-```bash
-git clone https://github.com/Arm3nCdev/POS-SO-demo.git
-cd POS-SO-demo
+```
+src/main/java/py/payos/
+├── Aplicacion.java              Inicio del programa
+├── Simulador.java               Crea las piezas y las conecta
+├── ConfiguracionComercio.java   Comercio, moneda, límites y comisiones
+├── modelo/                      Tarjeta, cuenta, transacción y sus estados
+├── iso8583/                     Mensajes entre el POS y los bancos
+├── seguridad/                   PIN cifrado y criptograma del chip
+├── red/                         Conexión simulada y sus fallas
+├── terminal/                    El POS: ventas, reversas, anulación, cierre, QR y tickets
+├── procesador/                  Enrutamiento, autorización y liquidación
+└── web/                         Servidor que alimenta la página
+src/main/resources/web/          Página: estructura, apariencia y comportamiento
+src/test/java/py/payos/          Pruebas automáticas
+legado/python/                   Versión anterior, solo como referencia
 ```
 
-### 2. Instalar dependencias
-```bash
-npm install
-```
+Cada archivo tiene su explicación adentro, en castellano. Orden sugerido de lectura: `Simulador`, `TerminalPos`, `MensajeIso`, `SwitchProcesador` y `BancoEmisor`.
 
-### 3. Iniciar el servidor local
-```bash
-npm run dev
-```
-Abre tu navegador en: `http://localhost:5173/`
+Para preparar la exposición, vea la [guía de exposición](docs/guia-exposicion.md).
 
-### 4. Compilar para producción
-```bash
-npm run build
-```
+## ¿Por qué Java?
 
----
+Es viable y conviene para este proyecto:
 
-## 📄 Licencia
+- **Se parece a la realidad.** Muchos POS modernos usan Android, que se programa en Java o Kotlin, y Java es habitual en los sistemas bancarios.
+- **Detecta errores antes de ejecutar.** Los estados y los tipos de mensaje son listas cerradas (`enum`) que controla el compilador.
+- **No necesita dependencias.** El JDK ya incluye servidor web y criptografía.
 
-Este proyecto fue desarrollado con fines educativos y de simulación de arquitectura de sistemas embebidos de pago. Licencia MIT.
+El costo es que el código es más extenso que en Python. Tampoco sirve para instalarlo en un POS real: para eso harían falta el kit del fabricante, certificaciones (EMV, PCI) y un contrato con una procesadora.
+
+## Qué está simplificado
+
+- Los datos viven en memoria: se pierden al cerrar el programa. Un POS real guarda las reversas pendientes en disco.
+- Las claves están en el código y los algoritmos son versiones reducidas de EMV y DUKPT.
+- Todas las tarjetas se validan con PIN. No hay firma ni devoluciones posteriores al cierre.
+- El QR sigue la estructura EMVCo, pero no es pagable ni implementa el estándar local PY-QR.
+- El plazo de acreditación (un día hábil, sin feriados) y el IVA sumado a la comisión son supuestos.
+- No se modelan las retenciones de impuestos al comercio.
+
+## Datos de Paraguay utilizados
+
+- **Comisiones: 3 % crédito y 2 % débito.** Son los topes del Banco Central del Paraguay vigentes desde el 1 de julio de 2026 ([Hoy](https://www.hoy.com.py/negocios/2026/06/29/pagos-con-tarjetas-entra-en-vigor-nueva-reduccion-de-comisiones), [La Nación](https://www.lanacion.com.py/negocios_edicion_impresa/2025/03/15/bcp-reduce-porcentaje-maximo-de-comisiones/)).
+- **Pago sin contacto sin PIN hasta Gs. 100.000.** Surge de una [nota de InfoNegocios](https://infonegocios.com.py/y-ademas/paraguay-emitio-mas-de-750-000-tarjetas-contactless-este-ano-pionero-entre-los-vecinos) de hace unos años; el límite actual puede ser otro.
+- **Moneda 600.** Código ISO 4217 del guaraní, que no usa centavos.
+
+Todos estos valores se cambian en `ConfiguracionComercio.java`.

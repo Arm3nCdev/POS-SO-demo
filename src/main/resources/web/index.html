@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<!--
+  PayOS 6.0 - Estructura de la página.
+
+  Tiene tres bloques, que representan a los participantes de un cobro:
+    1. EL POS          lo que maneja el cajero
+    2. EL TELÉFONO     la aplicación del banco del cliente
+    3. EL PANEL        lo que no se ve: mensajes, cierre y liquidación
+
+  Este archivo solo define QUÉ hay en la pantalla. Los colores están en estilos.css y el
+  comportamiento en aplicacion.js. Los importes no se calculan aquí: los envía el servidor Java.
+-->
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PayOS - Simulador de POS para Paraguay</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/estilos.css">
+</head>
+<body>
+  <div class="simulation-stage">
+
+    <!-- ============ 1. EL POS ============ -->
+    <div class="pos-device-wrapper">
+
+      <!-- Impresora térmica: 32 columnas, igual que el papel de 58 mm -->
+      <div class="printer-container">
+        <div class="printer-paper-slot"></div>
+        <div class="thermal-ticket">
+          <div class="ticket-body" id="comprobante"></div>
+          <button class="btn-tear-ticket" id="btnCortarTicket">✂ Arrancar recibo</button>
+        </div>
+      </div>
+
+      <div class="pos-chassis">
+        <div class="pos-branding-bar">
+          <div class="pos-brand-logo">PayOS <span>PY</span></div>
+          <div class="pos-status-leds"><span class="led led-green"></span><span class="led led-blue"></span></div>
+        </div>
+
+        <!-- Pantalla: muestra el importe o los asteriscos del PIN, según el paso -->
+        <div class="pos-lcd-screen">
+          <div class="lcd-header"><span id="comercio"></span><span id="reloj"></span></div>
+          <div class="lcd-main">
+            <div class="lcd-label" id="tituloPantalla">IMPORTE A COBRAR</div>
+            <div class="lcd-amount-row">
+              <span class="lcd-currency" id="simboloMoneda">Gs.</span>
+              <span class="lcd-amount" id="visor">0</span>
+            </div>
+            <div class="lcd-message-bar" id="aviso" role="status">LISTO PARA COBRAR</div>
+          </div>
+          <div class="lcd-footer"><span id="lote"></span><span id="pendientes"></span></div>
+        </div>
+
+        <!-- Cómo presenta la tarjeta el cliente -->
+        <div class="pos-methods-bar">
+          <button class="pos-method-tab active" data-medio="CHIP"><i>💳</i> Chip</button>
+          <button class="pos-method-tab" data-medio="SIN_CONTACTO"><i>📶</i> Sin contacto</button>
+          <button class="pos-method-tab" data-medio="BANDA"><i>🧲</i> Banda</button>
+          <button class="pos-method-tab" data-medio="QR"><i>📱</i> QR</button>
+        </div>
+
+        <div class="pos-card-selector-row">
+          <label for="tarjeta">Tarjeta:</label>
+          <select id="tarjeta" class="pos-card-select"></select>
+        </div>
+        <div class="pos-card-selector-row" id="filaCuotas">
+          <label for="cuotas">Cuotas:</label>
+          <select id="cuotas" class="pos-card-select">
+            <option value="1">Al contado</option>
+            <option value="3">3 cuotas</option>
+            <option value="6">6 cuotas</option>
+            <option value="12">12 cuotas</option>
+            <option value="24">24 cuotas</option>
+          </select>
+        </div>
+
+        <!-- Teclado: las mismas teclas sirven para el importe y para el PIN -->
+        <div class="pos-keypad">
+          <button class="key-btn key-digit">1</button>
+          <button class="key-btn key-digit">2</button>
+          <button class="key-btn key-digit">3</button>
+          <button class="key-btn key-digit">4</button>
+          <button class="key-btn key-digit">5</button>
+          <button class="key-btn key-digit">6</button>
+          <button class="key-btn key-digit">7</button>
+          <button class="key-btn key-digit">8</button>
+          <button class="key-btn key-digit">9</button>
+          <button class="key-btn key-action-clear" id="btnCorregir">CORREGIR</button>
+          <button class="key-btn key-digit">0</button>
+          <button class="key-btn key-action-cancel" id="btnCancelar">CANCELAR</button>
+          <button class="key-btn key-action-enter" id="btnEntrar">ENTRAR</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ 2. EL TELÉFONO DEL CLIENTE ============ -->
+    <div class="phone-device-wrapper">
+      <div class="smartphone">
+        <div class="phone-speaker"></div>
+        <div class="phone-notch"><div class="camera-lens"></div></div>
+        <div class="phone-screen">
+          <div class="phone-status-bar"><span id="relojTelefono"></span><span>📶 🔋</span></div>
+
+          <!-- Aviso que manda el banco después de cada operación -->
+          <div class="phone-push-notification hidden" id="notificacion">
+            <div class="push-header"><span>🏦 Aplicación del banco</span><span>Ahora</span></div>
+            <div class="push-msg" id="textoNotificacion"></div>
+          </div>
+
+          <div class="banking-app">
+            <div class="bank-app-header">
+              <div class="bank-avatar">👤</div>
+              <div>
+                <div class="bank-user-name" id="titular"></div>
+                <div class="bank-name-label" id="banco"></div>
+              </div>
+            </div>
+
+            <div class="bank-account-card">
+              <div class="card-brand" id="marca"></div>
+              <div class="account-balance-label" id="tituloSaldo">Disponible</div>
+              <div class="account-balance-amount" id="disponible"></div>
+              <!-- "Retenido": autorizado por el banco, pero todavía no pagado al comercio -->
+              <div class="account-balance-label">Retenido: <span id="retenido"></span></div>
+              <div class="account-number" id="numeroTarjeta"></div>
+            </div>
+
+            <div class="phone-qr-stage">
+              <div class="qr-card-title">📱 Pago con QR</div>
+              <div class="qr-visual-box">
+                <div class="qr-idle-content" id="sinQr">
+                  <div class="qr-icon-big">📸</div>
+                  <p>En el POS elija <strong>QR</strong>, cargue el importe y presione ENTRAR.</p>
+                </div>
+                <div class="hidden" id="conQr">
+                  <!-- Dibujo ilustrativo: no es un QR que se pueda escanear -->
+                  <div class="qr-code-graphic">
+                    <div class="qr-corner top-left"></div>
+                    <div class="qr-corner top-right"></div>
+                    <div class="qr-corner bottom-left"></div>
+                  </div>
+                  <strong class="qr-amount-text" id="montoQr"></strong>
+                  <div class="qr-texto" id="contenidoQr"></div>
+                </div>
+              </div>
+              <button class="btn-phone-pay-action hidden" id="btnPagarQr">💸 PAGAR AHORA</button>
+            </div>
+          </div>
+          <div class="phone-home-indicator"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ 3. PANEL DE CONTROL ============ -->
+    <section class="panel">
+      <h1>Detrás de escena</h1>
+      <p>Lo que ocurre entre el comercio, la procesadora y los bancos.</p>
+
+      <h2>Estado de la red</h2>
+      <select id="escenario" aria-label="Estado de la red"></select>
+      <p id="explicacionEscenario"></p>
+
+      <h2>Caja</h2>
+      <p id="totales"></p>
+      <div class="fila-botones">
+        <button id="btnCerrarLote">🔒 Cerrar lote</button>
+        <button id="btnLiquidar">🏦 Liquidar último lote cerrado</button>
+        <button id="btnReiniciar">↺ Reiniciar</button>
+      </div>
+
+      <div class="pestanas">
+        <button class="pestana active" data-pestana="operaciones">Operaciones</button>
+        <button class="pestana" data-pestana="mensajes">Mensajes ISO 8583</button>
+        <button class="pestana" data-pestana="liquidaciones">Liquidaciones</button>
+        <button class="pestana" data-pestana="ayuda">Ayuda</button>
+      </div>
+      <div class="contenido-pestana" id="operaciones"></div>
+      <div class="contenido-pestana hidden" id="mensajes"></div>
+      <div class="contenido-pestana hidden" id="liquidaciones"></div>
+      <div class="contenido-pestana hidden" id="ayuda">
+        <!-- Los PIN se muestran solo porque son datos de prueba. El servidor nunca los envía. -->
+        <table>
+          <tr><th>Tarjeta de prueba</th><th>PIN</th><th>Para mostrar</th></tr>
+          <tr><td>Visa Crédito</td><td>1234</td><td>Venta normal y cuotas</td></tr>
+          <tr><td>Mastercard Débito</td><td>4321</td><td>Venta con débito y QR</td></tr>
+          <tr><td>Visa Débito (poco saldo)</td><td>1111</td><td>Fondos insuficientes (51)</td></tr>
+          <tr><td>Mastercard Crédito (vencida)</td><td>2222</td><td>Tarjeta vencida (54)</td></tr>
+        </table>
+        <p>Tres PIN incorrectos seguidos bloquean la tarjeta. Para volver al inicio, use Reiniciar.</p>
+      </div>
+    </section>
+
+  </div>
+  <script src="/aplicacion.js"></script>
+</body>
+</html>
