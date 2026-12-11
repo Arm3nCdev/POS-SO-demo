@@ -36,3 +36,7 @@ Thumbs.db
 # Java
 target/
 *.class
+
+# Documentos Word (se completan fuera del repositorio)
+*.docx
+~$*
