@@ -79,6 +79,7 @@ public final class PruebasPayOS {
         probar("El procesador rechaza totales que no coinciden: código 95", PruebasPayOS::descuadre);
         probar("No se liquida un lote abierto, ni dos veces", PruebasPayOS::liquidacionesInvalidas);
         probar("Comisión, IVA y neto se calculan bien", PruebasPayOS::calculoLiquidacion);
+        probar("Reimprimir da una COPIA del último ticket, sin volver a cobrar", PruebasPayOS::reimpresion);
 
         System.out.println("\nBase de datos");
         probar("Guarda transacciones, saldos, mensajes y liquidaciones, sin el número completo",
@@ -347,6 +348,17 @@ public final class PruebasPayOS {
         igual(174_940L, l.neto());
         saldos(s, "mc-debito", 1_720_000, 0); // La retención pasó a ser un débito definitivo.
         igual(LIQUIDADA, s.procesador().estadoDe(ultima(s).rrn()).orElseThrow());
+    }
+
+    private static void reimpresion() {
+        Simulador s = new Simulador(0);
+        verificar(!s.terminal().reimprimir().exito()); // Todavía no se imprimió nada.
+        vender(s, "visa-credito", 100_000, "1234");
+        ResultadoOperacion copia = s.terminal().reimprimir();
+        verificar(copia.exito() && copia.comprobante().contains("COPIA")
+                && copia.comprobante().contains(ultima(s).rrn()));
+        igual(1, s.terminal().transacciones().size()); // Reimprimir no genera otra venta...
+        saldos(s, "visa-credito", 4_150_000, 100_000); // ...ni vuelve a cobrar.
     }
 
     // ------------------------------------------------------------------ Base de datos

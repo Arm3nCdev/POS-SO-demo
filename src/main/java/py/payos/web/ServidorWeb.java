@@ -7,10 +7,19 @@ import java.io.InputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
 import py.payos.Simulador;
 import py.payos.datos.BaseDatos;
+import py.payos.iso8583.CampoIso;
+import py.payos.iso8583.CodigoRespuesta;
+import py.payos.iso8583.MensajeIso;
+import py.payos.red.CanalSimulado;
 import py.payos.modelo.CuentaCliente;
 import py.payos.modelo.MedioPago;
 import py.payos.red.EscenarioRed;
@@ -31,6 +40,7 @@ import py.payos.terminal.ResultadoOperacion;
  *   POST /api/qr/pagar     {qr, tarjeta}
  *   POST /api/qr/cancelar  {}
  *   POST /api/anular       {rrn}
+ *   POST /api/reimprimir   {}     copia del último comprobante
  *   POST /api/cierre       {}
  *   POST /api/liquidar     {lote}
  *   POST /api/escenario    {escenario}
@@ -46,16 +56,25 @@ public final class ServidorWeb {
             "/estilos.css", "estilos.css",
             "/aplicacion.js", "aplicacion.js");
 
+    private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm:ss");
+
     private final HttpServer servidor;
     private final long demoraRedMs;
     private final BaseDatos baseDatos;
     private Simulador simulador;
 
+    /*
+     * Lo que se recuerda del pedido en curso para mostrarlo en la consola al terminar. Alcanza con
+     * campos comunes porque los pedidos se atienden de a uno (ver el constructor).
+     */
+    private Map<String, Object> datosPedido;
+    private Object resultadoPedido;
+    private final List<String> detallePedido = new ArrayList<>();
+
     public ServidorWeb(int puerto, long demoraRedMs, BaseDatos baseDatos) throws IOException {
         this.demoraRedMs = demoraRedMs;
         this.baseDatos = baseDatos;
-        this.simulador = new Simulador(demoraRedMs);
-        baseDatos.conectar(simulador);
+        conectar(new Simulador(demoraRedMs));
         // Solo se puede entrar desde esta misma computadora, no desde la red.
         servidor = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), puerto), 0);
         servidor.createContext("/", this::atender);
@@ -72,7 +91,18 @@ public final class ServidorWeb {
         return servidor.getAddress().getPort();
     }
 
+    /** Usa un simulador nuevo: abre una sesión en la base de datos y muestra sus mensajes en consola. */
+    private void conectar(Simulador nuevo) {
+        simulador = nuevo;
+        baseDatos.conectar(nuevo);
+        nuevo.canal().observar(this::anotarMensaje);
+    }
+
     private void atender(HttpExchange pedido) throws IOException {
+        long inicio = System.nanoTime();
+        datosPedido = null;
+        resultadoPedido = null;
+        detallePedido.clear();
         try {
             String ruta = pedido.getRequestURI().getPath();
             boolean esPost = pedido.getRequestMethod().equals("POST");
@@ -95,7 +125,59 @@ public final class ServidorWeb {
             enviarError(pedido, 500, "Error interno del simulador");
         } finally {
             pedido.close();
+            anotarEnConsola(pedido, (System.nanoTime() - inicio) / 1_000_000);
         }
+    }
+
+    /**
+     * Muestra en la consola una línea por pedido y, debajo, lo que provocó en el sistema:
+     * <pre>
+     *   11:30:01  POST /api/venta     200   512 ms  {tarjeta=visa-credito, pin=****, ...}  → APROBADA
+     *             red   POS → Procesadora   0200 Solicitud de compra  RRN 634811000101
+     *             red   Procesadora → POS   0210 Respuesta de compra  cód. 00 (Aprobada)
+     *             saldo CARLOS GOMEZ: disponible −150.000 | retenido +150.000
+     * </pre>
+     */
+    private void anotarEnConsola(HttpExchange pedido, long milisegundos) {
+        StringBuilder linea = new StringBuilder(String.format("%s  %-4s %-22s %3d %5d ms",
+                LocalTime.now().format(HORA), pedido.getRequestMethod(), pedido.getRequestURI().getPath(),
+                pedido.getResponseCode(), milisegundos));
+        if (datosPedido != null) {
+            linea.append("  ").append(datosPedido);
+        }
+        if (resultadoPedido != null) {
+            linea.append("  → ").append(resultadoPedido);
+        }
+        System.out.println(linea);
+        detallePedido.forEach(detalle -> System.out.println("          " + detalle));
+    }
+
+    /** Cada mensaje que cruza la red simulada, en el momento en que pasa. */
+    private void anotarMensaje(CanalSimulado.Entrada e) {
+        MensajeIso m = e.mensaje();
+        StringBuilder linea = new StringBuilder(String.format("red   %-18s %s %s",
+                e.haciaPos() ? "Procesadora → POS" : "POS → Procesadora", m.tipo().codigo(), m.tipo().descripcion()));
+        if (m.tiene(CampoIso.RRN)) {
+            linea.append("  RRN ").append(m.obtener(CampoIso.RRN));
+        }
+        if (m.tiene(CampoIso.CODIGO_RESPUESTA)) {
+            String codigo = m.obtener(CampoIso.CODIGO_RESPUESTA);
+            linea.append("  cód. ").append(codigo).append(" (")
+                    .append(CodigoRespuesta.desdeCodigo(codigo).descripcion()).append(")");
+        }
+        if (!e.entregado()) {
+            linea.append("   ⚠ SE PERDIÓ EN LA RED");
+        }
+        detallePedido.add(linea.toString());
+    }
+
+    /** Copia de los datos recibidos para mostrar o guardar, con el PIN tapado. */
+    private static Map<String, Object> sinPin(Map<String, Object> datos) {
+        Map<String, Object> copia = new LinkedHashMap<>(datos);
+        if (copia.get("pin") != null) {
+            copia.put("pin", "****");
+        }
+        return copia;
     }
 
     private void atenderOrden(HttpExchange pedido, String ruta) throws IOException {
@@ -114,6 +196,7 @@ public final class ServidorWeb {
         Map<String, Object> respuesta;
         try {
             datos = Json.leerObjeto(new String(cuerpo, StandardCharsets.UTF_8));
+            datosPedido = sinPin(datos);
             respuesta = ejecutar(ruta, datos);
         } catch (IllegalArgumentException e) {
             enviarError(pedido, 400, e.getMessage());
@@ -126,7 +209,8 @@ public final class ServidorWeb {
         // Primero se guarda y después se responde: lo que la página muestra ya quedó en disco.
         String accion = ruta.substring("/api/".length());
         baseDatos.registrarAccion(accion, datos, respuesta);
-        baseDatos.sincronizar(simulador, accion);
+        detallePedido.addAll(baseDatos.sincronizar(simulador, accion));
+        resultadoPedido = respuesta.get("mensaje");
         enviarJson(pedido, 200, respuesta);
     }
 
@@ -155,16 +239,20 @@ public final class ServidorWeb {
                 simulador.terminal().cancelarQr();
                 yield correcto("QR CANCELADO");
             }
+            case "/api/reimprimir" -> VistaEstado.resultado(simulador.terminal().reimprimir());
             case "/api/anular" -> VistaEstado.resultado(simulador.terminal().anular(texto(datos, "rrn")));
             case "/api/cierre" -> VistaEstado.resultado(simulador.terminal().cerrarLote());
             case "/api/liquidar" -> liquidar(entero(datos, "lote"));
             case "/api/escenario" -> {
-                simulador.canal().cambiarEscenario(opcion(EscenarioRed.class, texto(datos, "escenario")));
-                yield correcto("LISTO PARA COBRAR");
+                // Cambiar la red no envía nada: el efecto aparece recién en la próxima operación.
+                EscenarioRed escenario = opcion(EscenarioRed.class, texto(datos, "escenario"));
+                simulador.canal().cambiarEscenario(escenario);
+                detallePedido.add("red   " + escenario.explicacion());
+                detallePedido.add("      Para verlo: " + escenario.comoProbar());
+                yield correcto(escenario == EscenarioRed.NORMAL ? "RED NORMAL" : "RED: " + escenario.nombre().toUpperCase());
             }
             case "/api/reiniciar" -> {
-                simulador = new Simulador(demoraRedMs);
-                baseDatos.conectar(simulador); // Empieza una sesión nueva; el historial anterior se conserva.
+                conectar(new Simulador(demoraRedMs)); // Sesión nueva; el historial anterior se conserva.
                 yield correcto("SIMULADOR REINICIADO");
             }
             default -> null;
@@ -227,7 +315,7 @@ public final class ServidorWeb {
 
     // ------------------------------------------------------------------ Envío de respuestas
 
-    private static void enviarArchivo(HttpExchange pedido, String ruta) throws IOException {
+    private void enviarArchivo(HttpExchange pedido, String ruta) throws IOException {
         String archivo = ARCHIVOS.get(ruta);
         if (archivo == null) {
             enviarError(pedido, 404, "No encontrado");
@@ -244,7 +332,8 @@ public final class ServidorWeb {
         }
     }
 
-    private static void enviarError(HttpExchange pedido, int codigo, String mensaje) throws IOException {
+    private void enviarError(HttpExchange pedido, int codigo, String mensaje) throws IOException {
+        resultadoPedido = mensaje;
         enviarJson(pedido, codigo, VistaEstado.mapa("exito", false, "mensaje", mensaje));
     }
 

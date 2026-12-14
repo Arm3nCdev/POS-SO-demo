@@ -29,7 +29,11 @@
         <div class="printer-paper-slot"></div>
         <div class="thermal-ticket">
           <div class="ticket-body" id="comprobante"></div>
-          <button class="btn-tear-ticket" id="btnCortarTicket">✂ Arrancar recibo</button>
+          <div class="ticket-botones">
+            <button class="btn-tear-ticket" id="btnCortarTicket">✂ Arrancar recibo</button>
+            <!-- Copia del último comprobante, marcada como COPIA (el cliente lo perdió, se arrancó, etc.) -->
+            <button class="btn-tear-ticket btn-reimprimir" id="btnReimprimir">🖨 Reimprimir</button>
+          </div>
         </div>
       </div>
 
@@ -161,6 +165,8 @@
       <h2>Estado de la red</h2>
       <select id="escenario" aria-label="Estado de la red"></select>
       <p id="explicacionEscenario"></p>
+      <!-- Elegir un escenario no hace nada visible: el efecto se ve en la próxima venta. -->
+      <p id="comoProbarEscenario"></p>
 
       <h2>Caja</h2>
       <p id="totales"></p>

@@ -33,8 +33,8 @@ public final class CanalSimulado implements CanalComunicacion {
     private final List<Entrada> bitacora = new ArrayList<>();
     private EscenarioRed escenario = EscenarioRed.NORMAL;
 
-    /** Recibe cada mensaje apenas se anota (por ejemplo, para guardarlo en disco). Por defecto, nadie. */
-    private Consumer<Entrada> observador = entrada -> { };
+    /** Reciben cada mensaje apenas se anota (por ejemplo, para guardarlo en disco o mostrarlo). */
+    private final List<Consumer<Entrada>> observadores = new ArrayList<>();
 
     /** @param demoraMs tiempo de viaje simulado; las pruebas automáticas usan 0 */
     public CanalSimulado(UnaryOperator<byte[]> procesador, long demoraMs) {
@@ -76,7 +76,7 @@ public final class CanalSimulado implements CanalComunicacion {
         MensajeIso seguro = MensajeIso.desempaquetar(trama).paraAuditoria();
         Entrada entrada = new Entrada(LocalDateTime.now(), seguro, haciaPos, entregado);
         bitacora.add(entrada);
-        observador.accept(entrada);
+        observadores.forEach(o -> o.accept(entrada));
         if (bitacora.size() > MAXIMO_BITACORA) {
             bitacora.remove(0);
         }
@@ -92,7 +92,7 @@ public final class CanalSimulado implements CanalComunicacion {
     }
 
     /** La bitácora en memoria guarda solo los últimos mensajes; el observador los ve todos. */
-    public void observar(Consumer<Entrada> nuevo) { observador = nuevo; }
+    public void observar(Consumer<Entrada> nuevo) { observadores.add(nuevo); }
     public void cambiarEscenario(EscenarioRed nuevo) { escenario = nuevo; }
     public EscenarioRed escenario() { return escenario; }
     public List<Entrada> bitacora() { return List.copyOf(bitacora); }

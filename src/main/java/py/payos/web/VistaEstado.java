@@ -43,7 +43,8 @@ final class VistaEstado {
                         .map(VistaEstado::liquidacion).toList(),
                 "escenario", simulador.canal().escenario().name(),
                 "escenarios", Arrays.stream(EscenarioRed.values()).map(e -> mapa(
-                        "id", e.name(), "nombre", e.nombre(), "explicacion", e.explicacion())).toList());
+                        "id", e.name(), "nombre", e.nombre(), "explicacion", e.explicacion(),
+                        "comoProbar", e.comoProbar())).toList());
     }
 
     static Map<String, Object> resultado(ResultadoOperacion r) {

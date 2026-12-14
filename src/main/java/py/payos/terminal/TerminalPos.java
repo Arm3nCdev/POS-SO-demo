@@ -316,6 +316,19 @@ public final class TerminalPos {
         return CodigoRespuesta.APROBADA.codigo().equals(respuesta.obtener(CampoIso.CODIGO_RESPUESTA));
     }
 
+    // ------------------------------------------------------------------ Reimpresión
+
+    /**
+     * Vuelve a imprimir el último comprobante, marcado como COPIA. No consulta a nadie ni mueve
+     * dinero: la terminal guarda el texto del último ticket justamente para esto.
+     */
+    public ResultadoOperacion reimprimir() {
+        if (ultimoComprobante.isEmpty()) {
+            return ResultadoOperacion.error("NO HAY COMPROBANTE PARA REIMPRIMIR");
+        }
+        return new ResultadoOperacion(true, "", "COPIA IMPRESA", ImpresoraTicket.copia(ultimoComprobante));
+    }
+
     private ResultadoOperacion terminar(boolean exito, CodigoRespuesta codigo, String mensaje, String ticket) {
         ultimoComprobante = ticket;
         return new ResultadoOperacion(exito, codigo.codigo(), mensaje, ticket);

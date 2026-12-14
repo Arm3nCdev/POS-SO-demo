@@ -20,6 +20,7 @@ let monto = "0";
 let pin = "";
 let ocupado = false;        // Evita un doble cobro si se presiona ENTRAR dos veces
 let temporizadorAviso;
+let ultimoTicket = null;    // Último comprobante impreso, para no reimprimirlo en cada actualización
 
 // ---------------------------------------------------------------- Comunicación con el servidor
 
@@ -166,8 +167,16 @@ function dibujar() {
   const t = estado.terminal;
   $("comercio").textContent = t.comercio;
   $("lote").textContent = "LOTE " + String(t.lote).padStart(6, "0");
-  $("pendientes").textContent = t.reversasPendientes ? `REVERSAS PENDIENTES: ${t.reversasPendientes}` : t.id;
-  $("comprobante").textContent = t.comprobante || "     TERMINAL DE COBRO LISTA";
+  // Abajo en la pantalla: primero lo urgente (reversas), después si la red está fallando.
+  const red = estado.escenarios.find((e) => e.id === estado.escenario);
+  $("pendientes").textContent = t.reversasPendientes
+    ? `REVERSAS PENDIENTES: ${t.reversasPendientes}`
+    : estado.escenario !== "NORMAL" ? `⚠ RED: ${red.nombre.toUpperCase()}` : t.id;
+  // El ticket se imprime solo cuando hay uno nuevo: así no reaparece el que ya se arrancó.
+  if (t.comprobante !== ultimoTicket) {
+    ultimoTicket = t.comprobante;
+    $("comprobante").textContent = t.comprobante || "     TERMINAL DE COBRO LISTA";
+  }
   $("totales").textContent =
     `Lote ${t.lote}: ventas ${guaranies(t.ventas)}, anulaciones ${guaranies(t.anulaciones)}, neto ${guaranies(t.neto)}`;
 
@@ -193,8 +202,10 @@ function dibujarListas() {
     estado.escenarios.forEach((e) => $("escenario").add(new Option(e.nombre, e.id)));
   }
   $("escenario").value = estado.escenario;
-  $("explicacionEscenario").textContent =
-    estado.escenarios.find((e) => e.id === estado.escenario).explicacion;
+  const red = estado.escenarios.find((e) => e.id === estado.escenario);
+  $("explicacionEscenario").textContent = red.explicacion;
+  $("comoProbarEscenario").textContent = "Para verlo: " + red.comoProbar;
+  $("comoProbarEscenario").classList.toggle("alerta", estado.escenario !== "NORMAL");
 }
 
 function dibujarTelefono() {
@@ -434,6 +445,13 @@ $("btnCancelar").addEventListener("click", cancelar);
 $("btnEntrar").addEventListener("click", entrar);
 $("btnPagarQr").addEventListener("click", pagarQr);
 $("btnCortarTicket").addEventListener("click", () => { $("comprobante").textContent = ""; });
+$("btnReimprimir").addEventListener("click", async () => {
+  const r = await enviar("reimprimir");
+  if (r?.exito) {
+    $("comprobante").textContent = r.comprobante;
+    $("comprobante").scrollTop = 0; // Que se vea la marca COPIA de arriba.
+  }
+});
 $("tarjeta").addEventListener("change", () => {
   paso = "MONTO"; // Otra tarjeta, otro PIN.
   pin = "";

@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import py.payos.ConfiguracionComercio;
 import py.payos.Simulador;
 import py.payos.iso8583.CampoIso;
 import py.payos.modelo.CuentaCliente;
@@ -137,12 +138,17 @@ public final class BaseDatos {
      * Se llama después de cada orden: así no hace falta tocar las clases del modelo.
      *
      * @param motivo qué provocó los cambios (por ejemplo, "venta"); se anota en los saldos
+     * @return una línea legible por cada cambio, para mostrarla en la consola
      */
-    public synchronized void sincronizar(Simulador simulador, String motivo) {
+    public synchronized List<String> sincronizar(Simulador simulador, String motivo) {
+        List<String> cambios = new ArrayList<>();
         for (Transaccion tx : simulador.terminal().transacciones()) {
             String estadoProcesador = simulador.procesador().estadoDe(tx.rrn()).map(Enum::name).orElse("SIN_REGISTRO");
             String firma = tx.estado() + "|" + estadoProcesador + "|" + tx.codigoRespuesta();
             if (!firma.equals(transaccionesVistas.put(tx.rrn(), firma))) {
+                cambios.add(String.format("venta RRN %s  Gs. %s  →  en el POS: %s | en la procesadora: %s",
+                        tx.rrn(), ConfiguracionComercio.formatearGuaranies(tx.monto()),
+                        tx.estado(), estadoProcesador));
                 guardar(Tabla.TRANSACCIONES, registro(
                         "rrn", tx.rrn(),
                         "stan", tx.stan(),
@@ -165,6 +171,12 @@ public final class BaseDatos {
             long[] actual = {cuenta.disponible(), cuenta.retenido()};
             long[] anterior = saldosVistos.put(cuenta.tarjeta().id(), actual);
             if (anterior == null || anterior[0] != actual[0] || anterior[1] != actual[1]) {
+                if (anterior != null) {
+                    cambios.add(String.format("saldo %s: disponible %s | retenido %s  (queda Gs. %s / retenido Gs. %s)",
+                            cuenta.tarjeta().titular(), conSigno(actual[0] - anterior[0]),
+                            conSigno(actual[1] - anterior[1]), ConfiguracionComercio.formatearGuaranies(actual[0]),
+                            ConfiguracionComercio.formatearGuaranies(actual[1])));
+                }
                 guardar(Tabla.SALDOS, registro(
                         "motivo", motivo,
                         "tarjeta", cuenta.tarjeta().panEnmascarado(),
@@ -179,6 +191,9 @@ public final class BaseDatos {
 
         List<Liquidacion> liquidaciones = simulador.procesador().liquidaciones();
         for (Liquidacion l : liquidaciones.subList(liquidacionesVistas, liquidaciones.size())) {
+            cambios.add(String.format("pago  lote %d: ventas Gs. %s - comisión e IVA = el comercio cobra Gs. %s el %s",
+                    l.lote(), ConfiguracionComercio.formatearGuaranies(l.bruto()),
+                    ConfiguracionComercio.formatearGuaranies(l.neto()), l.fechaPago()));
             guardar(Tabla.LIQUIDACIONES, registro(
                     "lote", l.lote(),
                     "ventas", l.detalle().size(),
@@ -189,6 +204,12 @@ public final class BaseDatos {
                     "fechaPago", l.fechaPago().toString()));
         }
         liquidacionesVistas = liquidaciones.size();
+        return cambios;
+    }
+
+    private static String conSigno(long variacion) {
+        String signo = variacion > 0 ? "+" : variacion < 0 ? "−" : "";
+        return signo + ConfiguracionComercio.formatearGuaranies(Math.abs(variacion));
     }
 
     private synchronized void guardarMensaje(CanalSimulado.Entrada e) {

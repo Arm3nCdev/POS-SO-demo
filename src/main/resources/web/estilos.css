@@ -125,6 +125,15 @@ body {
   border-color: #ef4444;
 }
 
+/* Los dos botones de la impresora, lado a lado */
+.ticket-botones { display: flex; gap: 6px; }
+.ticket-botones .btn-tear-ticket { flex: 1; }
+.ticket-botones .btn-reimprimir:hover {
+  background: #dbeafe;
+  color: #1d4ed8;
+  border-color: #3b82f6;
+}
+
 /* Chasis del POS */
 .pos-chassis {
   width: 100%;
@@ -805,6 +814,16 @@ body {
 .mensaje.perdido summary { color: #fbbf24; }
 .mensaje td, .trama { font-family: var(--font-mono); overflow-wrap: anywhere; }
 .trama { padding: 8px 10px; color: #7dd3fc; }
+
+/* Escenario de red: cuando no es la red normal, se destaca qué hacer para ver el efecto */
+#comoProbarEscenario { color: #94a3b8; }
+#comoProbarEscenario.alerta {
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.12);
+  border-left: 3px solid #f59e0b;
+  padding: 8px 10px;
+  border-radius: 4px;
+}
 
 /* Base de datos: historial guardado en disco */
 #resumenBase, #descripcionTabla { color: #94a3b8; overflow-wrap: anywhere; }

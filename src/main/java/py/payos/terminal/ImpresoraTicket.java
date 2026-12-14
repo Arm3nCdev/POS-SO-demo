@@ -38,6 +38,21 @@ final class ImpresoraTicket {
                 reversaConfirmada ? "REVERSADA - NO SE COBRÓ" : "REVERSA PENDIENTE DE ENVÍO");
     }
 
+    /**
+     * Copia de un comprobante ya impreso (por ejemplo, si el cliente perdió el suyo). Lleva la marca
+     * COPIA arriba y abajo, para que no se pueda presentar como un segundo pago.
+     */
+    static String copia(String original) {
+        StringBuilder t = new StringBuilder();
+        centrar(t, "***** COPIA *****");
+        centrar(t, "REIMPRESO " + LocalDateTime.now().format(FECHA));
+        t.append(SEPARADOR).append('\n');
+        t.append(original).append('\n');
+        t.append(SEPARADOR).append('\n');
+        centrar(t, "***** COPIA *****");
+        return t.toString().stripTrailing();
+    }
+
     private static String operacion(Transaccion tx, String titulo, String resultado) {
         StringBuilder t = encabezado(titulo);
         fila(t, "FECHA", tx.fechaHora().format(FECHA));
