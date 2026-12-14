@@ -3,6 +3,7 @@ package py.payos.red;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 import py.payos.iso8583.MensajeIso;
 import py.payos.iso8583.TipoMensaje;
@@ -31,6 +32,9 @@ public final class CanalSimulado implements CanalComunicacion {
     private final long demoraMs;
     private final List<Entrada> bitacora = new ArrayList<>();
     private EscenarioRed escenario = EscenarioRed.NORMAL;
+
+    /** Recibe cada mensaje apenas se anota (por ejemplo, para guardarlo en disco). Por defecto, nadie. */
+    private Consumer<Entrada> observador = entrada -> { };
 
     /** @param demoraMs tiempo de viaje simulado; las pruebas automáticas usan 0 */
     public CanalSimulado(UnaryOperator<byte[]> procesador, long demoraMs) {
@@ -70,7 +74,9 @@ public final class CanalSimulado implements CanalComunicacion {
 
     private void anotar(byte[] trama, boolean haciaPos, boolean entregado) {
         MensajeIso seguro = MensajeIso.desempaquetar(trama).paraAuditoria();
-        bitacora.add(new Entrada(LocalDateTime.now(), seguro, haciaPos, entregado));
+        Entrada entrada = new Entrada(LocalDateTime.now(), seguro, haciaPos, entregado);
+        bitacora.add(entrada);
+        observador.accept(entrada);
         if (bitacora.size() > MAXIMO_BITACORA) {
             bitacora.remove(0);
         }
@@ -85,6 +91,8 @@ public final class CanalSimulado implements CanalComunicacion {
         }
     }
 
+    /** La bitácora en memoria guarda solo los últimos mensajes; el observador los ve todos. */
+    public void observar(Consumer<Entrada> nuevo) { observador = nuevo; }
     public void cambiarEscenario(EscenarioRed nuevo) { escenario = nuevo; }
     public EscenarioRed escenario() { return escenario; }
     public List<Entrada> bitacora() { return List.copyOf(bitacora); }

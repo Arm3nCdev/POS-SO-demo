@@ -5,9 +5,17 @@ import static py.payos.modelo.EstadoTransaccion.*;
 import java.io.FileDescriptor;
 import java.io.FileOutputStream;
 import java.io.PrintStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Stream;
+import py.payos.datos.BaseDatos;
 import py.payos.iso8583.CampoIso;
 import py.payos.iso8583.ErrorFormatoIso;
 import py.payos.iso8583.FabricaMensajes;
@@ -71,6 +79,12 @@ public final class PruebasPayOS {
         probar("El procesador rechaza totales que no coinciden: código 95", PruebasPayOS::descuadre);
         probar("No se liquida un lote abierto, ni dos veces", PruebasPayOS::liquidacionesInvalidas);
         probar("Comisión, IVA y neto se calculan bien", PruebasPayOS::calculoLiquidacion);
+
+        System.out.println("\nBase de datos");
+        probar("Guarda transacciones, saldos, mensajes y liquidaciones, sin el número completo",
+                PruebasPayOS::baseDatosCicloCompleto);
+        probar("El PIN nunca se guarda", PruebasPayOS::baseDatosSinPin);
+        probar("Reiniciar abre una sesión nueva y conserva el historial", PruebasPayOS::baseDatosSobreviveReinicio);
 
         System.out.printf("%n%d pruebas correctas, %d fallidas%n", correctas, fallidas);
         System.exit(fallidas == 0 ? 0 : 1);
@@ -333,6 +347,85 @@ public final class PruebasPayOS {
         igual(174_940L, l.neto());
         saldos(s, "mc-debito", 1_720_000, 0); // La retención pasó a ser un débito definitivo.
         igual(LIQUIDADA, s.procesador().estadoDe(ultima(s).rrn()).orElseThrow());
+    }
+
+    // ------------------------------------------------------------------ Base de datos
+
+    private static void baseDatosCicloCompleto() throws IOException {
+        conBaseTemporal(base -> {
+            Simulador s = new Simulador(0);
+            base.conectar(s);
+            vender(s, "visa-credito", 100_000, "1234");
+            base.sincronizar(s, "venta");
+            s.terminal().cerrarLote();
+            base.sincronizar(s, "cierre");
+            s.procesador().liquidar(1);
+            base.sincronizar(s, "liquidar");
+
+            String rrn = ultima(s).rrn();
+            List<String> transacciones = lineas(base, BaseDatos.Tabla.TRANSACCIONES);
+            igual(3, transacciones.size()); // Autorizada, lote cerrado y liquidada en la procesadora.
+            verificar(transacciones.stream().allMatch(l -> l.contains(rrn)));
+            verificar(transacciones.get(2).contains("\"estadoProcesador\":\"LIQUIDADA\""));
+            // 4 saldos iniciales + la retención de la venta + el débito definitivo al liquidar.
+            igual(6, lineas(base, BaseDatos.Tabla.SALDOS).size());
+            igual(4, lineas(base, BaseDatos.Tabla.MENSAJES).size()); // 0200, 0210, 0500, 0510
+            igual(1, lineas(base, BaseDatos.Tabla.LIQUIDACIONES).size());
+            // La lectura para la página devuelve primero lo más nuevo.
+            verificar(base.leer(BaseDatos.Tabla.TRANSACCIONES).startsWith("[" + transacciones.get(2)));
+
+            String pan = s.cuenta("visa-credito").tarjeta().pan();
+            for (BaseDatos.Tabla tabla : BaseDatos.Tabla.values()) {
+                verificar(lineas(base, tabla).stream().noneMatch(l -> l.contains(pan)));
+            }
+        });
+    }
+
+    private static void baseDatosSinPin() throws IOException {
+        conBaseTemporal(base -> {
+            base.conectar(new Simulador(0));
+            Map<String, Object> datos = new LinkedHashMap<>();
+            datos.put("tarjeta", "visa-credito");
+            datos.put("pin", "9876");
+            base.registrarAccion("venta", datos, Map.of("exito", false, "mensaje", "PIN INCORRECTO"));
+            String linea = lineas(base, BaseDatos.Tabla.ACCIONES).get(0);
+            verificar(!linea.contains("9876") && linea.contains("\"pin\":\"****\""));
+        });
+    }
+
+    private static void baseDatosSobreviveReinicio() throws IOException {
+        conBaseTemporal(base -> {
+            base.conectar(new Simulador(0));
+            String primera = base.sesion();
+            base.conectar(new Simulador(0)); // Lo que hace el botón Reiniciar.
+            verificar(!primera.equals(base.sesion()));
+            List<String> saldos = lineas(base, BaseDatos.Tabla.SALDOS);
+            igual(8, saldos.size());
+            verificar(saldos.get(0).contains(primera) && saldos.get(7).contains(base.sesion()));
+        });
+    }
+
+    private interface UsoBase { void ejecutar(BaseDatos base) throws Exception; }
+
+    /** Cada prueba usa una carpeta propia, que se borra al terminar. */
+    private static void conBaseTemporal(UsoBase uso) throws IOException {
+        Path carpeta = Files.createTempDirectory("payos-prueba");
+        try {
+            uso.ejecutar(new BaseDatos(carpeta));
+        } catch (IOException | RuntimeException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        } finally {
+            try (Stream<Path> archivos = Files.walk(carpeta)) {
+                archivos.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
+            }
+        }
+    }
+
+    private static List<String> lineas(BaseDatos base, BaseDatos.Tabla tabla) throws IOException {
+        Path archivo = base.carpeta().resolve(tabla.id() + ".jsonl");
+        return Files.exists(archivo) ? Files.readAllLines(archivo, StandardCharsets.UTF_8) : List.of();
     }
 
     // ------------------------------------------------------------------ Ayudas

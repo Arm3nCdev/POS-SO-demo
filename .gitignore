@@ -40,3 +40,6 @@ target/
 # Documentos Word (se completan fuera del repositorio)
 *.docx
 ~$*
+
+# Base de datos local del simulador (historial de cada equipo)
+/datos/

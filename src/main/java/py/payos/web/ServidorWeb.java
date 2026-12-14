@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.concurrent.Executors;
 import py.payos.Simulador;
+import py.payos.datos.BaseDatos;
 import py.payos.modelo.CuentaCliente;
 import py.payos.modelo.MedioPago;
 import py.payos.red.EscenarioRed;
@@ -23,6 +24,8 @@ import py.payos.terminal.ResultadoOperacion;
  *
  * <pre>
  *   GET  /api/estado       todo lo que se muestra en pantalla
+ *   GET  /api/datos        resumen de la base de datos (tablas y cantidad de registros)
+ *   GET  /api/datos/TABLA  los registros más recientes de una tabla (por ejemplo, /api/datos/saldos)
  *   POST /api/venta        {tarjeta, medio, monto, pin, cuotas}
  *   POST /api/qr/generar   {monto}
  *   POST /api/qr/pagar     {qr, tarjeta}
@@ -45,11 +48,14 @@ public final class ServidorWeb {
 
     private final HttpServer servidor;
     private final long demoraRedMs;
+    private final BaseDatos baseDatos;
     private Simulador simulador;
 
-    public ServidorWeb(int puerto, long demoraRedMs) throws IOException {
+    public ServidorWeb(int puerto, long demoraRedMs, BaseDatos baseDatos) throws IOException {
         this.demoraRedMs = demoraRedMs;
+        this.baseDatos = baseDatos;
         this.simulador = new Simulador(demoraRedMs);
+        baseDatos.conectar(simulador);
         // Solo se puede entrar desde esta misma computadora, no desde la red.
         servidor = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), puerto), 0);
         servidor.createContext("/", this::atender);
@@ -76,6 +82,10 @@ public final class ServidorWeb {
                 atenderOrden(pedido, ruta);
             } else if (ruta.equals("/api/estado")) {
                 enviarJson(pedido, 200, VistaEstado.completa(simulador));
+            } else if (ruta.equals("/api/datos")) {
+                enviarJson(pedido, 200, baseDatos.resumen());
+            } else if (ruta.startsWith("/api/datos/")) {
+                enviarTabla(pedido, ruta.substring("/api/datos/".length()));
             } else {
                 enviarError(pedido, 405, "Método no permitido");
             }
@@ -100,17 +110,32 @@ public final class ServidorWeb {
             enviarError(pedido, 413, "El pedido es demasiado grande");
             return;
         }
+        Map<String, Object> datos;
         Map<String, Object> respuesta;
         try {
-            respuesta = ejecutar(ruta, Json.leerObjeto(new String(cuerpo, StandardCharsets.UTF_8)));
+            datos = Json.leerObjeto(new String(cuerpo, StandardCharsets.UTF_8));
+            respuesta = ejecutar(ruta, datos);
         } catch (IllegalArgumentException e) {
             enviarError(pedido, 400, e.getMessage());
             return;
         }
         if (respuesta == null) {
             enviarError(pedido, 404, "Operación inexistente");
+            return;
+        }
+        // Primero se guarda y después se responde: lo que la página muestra ya quedó en disco.
+        String accion = ruta.substring("/api/".length());
+        baseDatos.registrarAccion(accion, datos, respuesta);
+        baseDatos.sincronizar(simulador, accion);
+        enviarJson(pedido, 200, respuesta);
+    }
+
+    private void enviarTabla(HttpExchange pedido, String id) throws IOException {
+        BaseDatos.Tabla tabla = BaseDatos.Tabla.desdeId(id);
+        if (tabla == null) {
+            enviarError(pedido, 404, "Tabla inexistente");
         } else {
-            enviarJson(pedido, 200, respuesta);
+            enviar(pedido, 200, "application/json", baseDatos.leer(tabla).getBytes(StandardCharsets.UTF_8));
         }
     }
 
@@ -139,6 +164,7 @@ public final class ServidorWeb {
             }
             case "/api/reiniciar" -> {
                 simulador = new Simulador(demoraRedMs);
+                baseDatos.conectar(simulador); // Empieza una sesión nueva; el historial anterior se conserva.
                 yield correcto("SIMULADOR REINICIADO");
             }
             default -> null;

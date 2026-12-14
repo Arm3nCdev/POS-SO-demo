@@ -174,11 +174,23 @@
         <button class="pestana active" data-pestana="operaciones">Operaciones</button>
         <button class="pestana" data-pestana="mensajes">Mensajes ISO 8583</button>
         <button class="pestana" data-pestana="liquidaciones">Liquidaciones</button>
+        <button class="pestana" data-pestana="basedatos">Base de datos</button>
         <button class="pestana" data-pestana="ayuda">Ayuda</button>
       </div>
       <div class="contenido-pestana" id="operaciones"></div>
       <div class="contenido-pestana hidden" id="mensajes"></div>
       <div class="contenido-pestana hidden" id="liquidaciones"></div>
+      <!-- Historial guardado en disco (carpeta datos/). A diferencia de las otras pestañas,
+           sobrevive a "Reiniciar" y a cerrar el programa. -->
+      <div class="contenido-pestana hidden" id="basedatos">
+        <p id="resumenBase"></p>
+        <div class="fila-botones">
+          <select id="tablaBase" aria-label="Tabla"></select>
+          <select id="sesionBase" aria-label="Sesión"></select>
+        </div>
+        <p id="descripcionTabla"></p>
+        <div id="registrosBase"></div>
+      </div>
       <div class="contenido-pestana hidden" id="ayuda">
         <!-- Los PIN se muestran solo porque son datos de prueba. El servidor nunca los envía. -->
         <table>
@@ -189,6 +201,8 @@
           <tr><td>Mastercard Crédito (vencida)</td><td>2222</td><td>Tarjeta vencida (54)</td></tr>
         </table>
         <p>Tres PIN incorrectos seguidos bloquean la tarjeta. Para volver al inicio, use Reiniciar.</p>
+        <p>Reiniciar vuelve los saldos al inicio, pero no borra la pestaña "Base de datos": allí queda
+          el historial de todas las sesiones. Para empezarla de cero, borre la carpeta <code>datos</code>.</p>
       </div>
     </section>
 

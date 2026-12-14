@@ -8,6 +8,8 @@ import java.io.PrintStream;
 import java.net.BindException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import py.payos.datos.BaseDatos;
 import py.payos.web.ServidorWeb;
 
 /**
@@ -30,6 +32,8 @@ public final class Aplicacion {
     /** Medio segundo por mensaje: alcanza para ver el "PROCESANDO" en la pantalla del POS. */
     private static final long DEMORA_RED_MS = 500;
 
+    private static final String CARPETA_DATOS = "datos";
+
     private Aplicacion() { }
 
     /** @param args opcional: el puerto en el que se quiere iniciar, por ejemplo 9090 */
@@ -46,9 +50,12 @@ public final class Aplicacion {
             puerto = Integer.parseInt(args[0]);
         }
 
+        // El historial se guarda en la carpeta "datos", junto a ejecutar.bat. Sobrevive a los reinicios.
+        BaseDatos baseDatos = new BaseDatos(Path.of(CARPETA_DATOS));
+
         ServidorWeb servidor;
         try {
-            servidor = new ServidorWeb(puerto, DEMORA_RED_MS);
+            servidor = new ServidorWeb(puerto, DEMORA_RED_MS, baseDatos);
         } catch (BindException e) {
             System.out.println("El puerto " + puerto + " está ocupado. Cierre el otro programa o use otro: ejecutar.bat 9090");
             System.exit(1);
@@ -58,6 +65,7 @@ public final class Aplicacion {
 
         String direccion = "http://127.0.0.1:" + servidor.puerto();
         System.out.println("PayOS iniciado. Abra " + direccion + " (Ctrl+C para detener)");
+        System.out.println("Base de datos: " + baseDatos.carpeta() + "  (sesión " + baseDatos.sesion() + ")");
         abrirNavegador(direccion);
     }
 

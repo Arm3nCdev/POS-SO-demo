@@ -52,6 +52,7 @@ async function actualizar() {
   const respuesta = await fetch("/api/estado");
   estado = await respuesta.json();
   dibujar();
+  if (pestanaBaseVisible()) await cargarBaseDatos();
 }
 
 function bloquearBotones(bloquear) {
@@ -285,11 +286,130 @@ function dibujarLiquidaciones() {
   $("liquidaciones").replaceChildren(tabla);
 }
 
+// ---------------------------------------------------------------- Base de datos (historial en disco)
+
+/** Texto con un segundo renglón más chico, para no ensanchar las tablas. */
+function celda(texto, debajo = "", clase = "") {
+  const td = crear("td", texto, clase);
+  if (debajo) td.append(crear("small", debajo));
+  return td;
+}
+
+const estadoLegible = (e) => (e || "").replaceAll("_", " ");
+const conSigno = (n) => (n > 0 ? "+" : n < 0 ? "−" : "") + formatear(Math.abs(n));
+
+/** Qué columnas mostrar de cada tabla. Cada función recibe un registro y devuelve sus celdas. */
+const COLUMNAS = {
+  acciones: {
+    titulos: ["Momento", "Acción", "Datos enviados", "Resultado"],
+    fila: (r) => [
+      celda(r.momento, r.sesion),
+      celda(r.accion),
+      celda(Object.entries(r.detalle).map(([k, v]) => `${k}: ${v}`).join(", ") || "—"),
+      celda((r.exito ? "✔ " : "✘ ") + r.mensaje, r.codigo ? "Código " + r.codigo : ""),
+    ],
+  },
+  transacciones: {
+    titulos: ["Momento", "Operación", "Importe", "Estado POS", "Estado procesadora", "Respuesta"],
+    fila: (r) => [
+      celda(r.momento, r.sesion),
+      celda(`${r.medio} ${r.tarjeta}`, `RRN ${r.rrn} · lote ${r.lote} · ${r.banco}`),
+      celda(formatear(r.monto), r.cuotas > 1 ? `${r.cuotas} cuotas` : "", "numero"),
+      celda(estadoLegible(r.estadoPos)),
+      celda(estadoLegible(r.estadoProcesador)),
+      celda(r.codigoRespuesta || "—", r.autorizacion ? "Aut. " + r.autorizacion : ""),
+    ],
+  },
+  mensajes: {
+    titulos: ["Momento", "Mensaje", "Sentido", "RRN", "Respuesta"],
+    fila: (r) => {
+      const mensaje = celda(`${r.mti} ${r.descripcion}`);
+      const trama = crear("details");
+      trama.append(crear("summary", "Ver trama"), crear("div", r.trama, "trama"));
+      mensaje.append(trama);
+      return [
+        celda(r.momento, r.sesion),
+        mensaje,
+        celda(r.sentido, r.entregado ? "" : "⚠ SE PERDIÓ"),
+        celda(r.rrn || "—"),
+        celda(r.codigoRespuesta || "—"),
+      ];
+    },
+  },
+  saldos: {
+    titulos: ["Momento", "Cliente", "Motivo", "Δ Disponible", "Δ Retenido", "Disponible", "Retenido"],
+    fila: (r) => [
+      celda(r.momento, r.sesion),
+      celda(r.titular, `${r.tarjeta} · ${r.banco}`),
+      celda(r.motivo),
+      celda(conSigno(r.variacionDisponible), "", "numero"),
+      celda(conSigno(r.variacionRetenido), "", "numero"),
+      celda(formatear(r.disponible), "", "numero"),
+      celda(formatear(r.retenido), "", "numero"),
+    ],
+  },
+  liquidaciones: {
+    titulos: ["Momento", "Lote", "Ventas", "Comisión", "IVA", "Neto", "Se acredita"],
+    fila: (r) => [
+      celda(r.momento, r.sesion),
+      celda(`${r.lote} (${r.ventas})`),
+      ...[r.bruto, r.comision, r.iva, r.neto].map((n) => celda(formatear(n), "", "numero")),
+      celda(r.fechaPago.split("-").reverse().join("/")),
+    ],
+  },
+};
+
+let resumenBase = null;
+let registrosBase = [];
+
+/** Pide el resumen y la tabla elegida. Se llama al abrir la pestaña y después de cada acción. */
+async function cargarBaseDatos() {
+  resumenBase = await (await fetch("/api/datos")).json();
+  if ($("tablaBase").options.length === 0) {
+    resumenBase.tablas.forEach((t) => $("tablaBase").add(new Option(t.nombre, t.id)));
+  }
+  resumenBase.tablas.forEach((t, i) => { $("tablaBase").options[i].text = `${t.nombre} (${t.registros})`; });
+  $("resumenBase").textContent =
+    `Archivos en ${resumenBase.carpeta}. Sesión actual: ${resumenBase.sesion}.`;
+  registrosBase = await (await fetch("/api/datos/" + $("tablaBase").value)).json();
+  dibujarBaseDatos();
+}
+
+function dibujarBaseDatos() {
+  const tabla = resumenBase.tablas.find((t) => t.id === $("tablaBase").value);
+  $("descripcionTabla").textContent = tabla.registros > resumenBase.maximo
+    ? `${tabla.descripcion}. Se muestran los ${resumenBase.maximo} más recientes de ${tabla.registros}.`
+    : `${tabla.descripcion}.`;
+
+  // Lista de sesiones: "actual" sigue a la sesión en curso aunque se reinicie el simulador.
+  const elegida = $("sesionBase").value || "actual";
+  const anteriores = [...new Set(registrosBase.map((r) => r.sesion))].filter((s) => s !== resumenBase.sesion);
+  $("sesionBase").replaceChildren(
+    new Option(`Sesión actual (${resumenBase.sesion})`, "actual"),
+    new Option("Todas las sesiones", "*"),
+    ...anteriores.map((s) => new Option(`Sesión ${s}`, s)));
+  $("sesionBase").value = ["actual", "*", ...anteriores].includes(elegida) ? elegida : "actual";
+
+  const filtro = $("sesionBase").value === "actual" ? resumenBase.sesion : $("sesionBase").value;
+  const visibles = registrosBase.filter((r) => filtro === "*" || r.sesion === filtro);
+  if (visibles.length === 0) {
+    $("registrosBase").replaceChildren(crear("p", "No hay registros en esta tabla para la sesión elegida."));
+    return;
+  }
+  const columnas = COLUMNAS[tabla.id];
+  const html = crearTabla(columnas.titulos);
+  visibles.forEach((r) => html.insertRow().append(...columnas.fila(r)));
+  $("registrosBase").replaceChildren(html);
+}
+
+const pestanaBaseVisible = () => !$("basedatos").classList.contains("hidden");
+
 function mostrarPestana(nombre) {
   document.querySelectorAll(".pestana").forEach((p) => {
     p.classList.toggle("active", p.dataset.pestana === nombre);
     $(p.dataset.pestana).classList.toggle("hidden", p.dataset.pestana !== nombre);
   });
+  if (nombre === "basedatos") cargarBaseDatos().catch(console.error);
 }
 
 // ---------------------------------------------------------------- Conexión de los botones
@@ -322,6 +442,8 @@ $("tarjeta").addEventListener("change", () => {
   dibujarTelefono();
 });
 $("escenario").addEventListener("change", (e) => enviar("escenario", { escenario: e.target.value }));
+$("tablaBase").addEventListener("change", () => cargarBaseDatos().catch(console.error));
+$("sesionBase").addEventListener("change", dibujarBaseDatos);
 $("btnCerrarLote").addEventListener("click", () => enviar("cierre"));
 $("btnLiquidar").addEventListener("click", async () => {
   const ultimoCerrado = estado.terminal.lote - 1;

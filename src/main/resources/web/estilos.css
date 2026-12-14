@@ -806,6 +806,12 @@ body {
 .mensaje td, .trama { font-family: var(--font-mono); overflow-wrap: anywhere; }
 .trama { padding: 8px 10px; color: #7dd3fc; }
 
+/* Base de datos: historial guardado en disco */
+#resumenBase, #descripcionTabla { color: #94a3b8; overflow-wrap: anywhere; }
+#registrosBase td { font-size: 12px; }
+#registrosBase summary { cursor: pointer; color: #7dd3fc; font-size: 11px; margin-top: 4px; }
+#registrosBase .trama { padding: 6px 0; font-size: 11px; }
+
 /* Campo de cuotas del POS y texto del QR */
 .pos-card-selector-row + .pos-card-selector-row { margin-top: -6px; }
 .qr-texto { font-family: var(--font-mono); font-size: 8px; overflow-wrap: anywhere; color: #475569; margin-top: 4px; }

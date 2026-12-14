@@ -10,13 +10,13 @@ import java.util.Map;
  * <p>Java no trae un conversor propio. Se escribió este, pequeño, para que el proyecto funcione sin
  * descargar nada. En un sistema profesional se usaría una biblioteca probada, como Jackson.</p>
  */
-final class Json {
+public final class Json {
     private Json() { }
 
     // ------------------------------------------------------------------ Java → JSON
 
-    /** Admite mapas, listas, textos, números, booleanos y null. */
-    static String escribir(Object valor) {
+    /** Admite mapas, listas, textos, números, booleanos y null. También la usa la base de datos. */
+    public static String escribir(Object valor) {
         StringBuilder salida = new StringBuilder();
         escribir(valor, salida);
         return salida.toString();

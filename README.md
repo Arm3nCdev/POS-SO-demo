@@ -41,6 +41,7 @@ src/main/java/py/payos/
 ├── red/                         Conexión simulada y sus fallas
 ├── terminal/                    El POS: ventas, reversas, anulación, cierre, QR y tickets
 ├── procesador/                  Enrutamiento, autorización y liquidación
+├── datos/                       Base de datos en disco: historial de todo lo ocurrido
 └── web/                         Servidor que alimenta la página
 src/main/resources/web/          Página: estructura, apariencia y comportamiento
 src/test/java/py/payos/          Pruebas automáticas
@@ -63,7 +64,8 @@ El costo es que el código es más extenso que en Python. Tampoco sirve para ins
 
 ## Qué está simplificado
 
-- Los datos viven en memoria: se pierden al cerrar el programa. Un POS real guarda las reversas pendientes en disco.
+- El estado (saldos, lote abierto, reversas pendientes) vive en memoria: al cerrar el programa vuelve al inicio. Un POS real guarda las reversas pendientes en disco.
+- El historial sí se guarda: cada acción, transacción, mensaje ISO 8583, movimiento de saldo y liquidación queda en la carpeta `datos/` (un archivo de texto por tabla, un registro JSON por línea) y se consulta en la pestaña **Base de datos**. El PIN y el número completo de la tarjeta nunca se guardan. Para empezar de cero, borre la carpeta `datos/`.
 - Las claves están en el código y los algoritmos son versiones reducidas de EMV y DUKPT.
 - Todas las tarjetas se validan con PIN. No hay firma ni devoluciones posteriores al cierre.
 - El QR sigue la estructura EMVCo, pero no es pagable ni implementa el estándar local PY-QR.

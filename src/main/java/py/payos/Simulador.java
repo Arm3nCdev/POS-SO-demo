@@ -18,7 +18,8 @@ import py.payos.terminal.TerminalPos;
  *    (comercio)        (red)            (procesadora)        (banco)         (saldo)
  * </pre>
  *
- * <p>Todo vive en memoria: al reiniciar el programa se vuelve a los datos iniciales.</p>
+ * <p>El estado vive en memoria: al reiniciar el programa se vuelve a los datos iniciales. Lo que
+ * ocurrió queda guardado en disco por {@link py.payos.datos.BaseDatos}, que solo observa.</p>
  *
  * <p><b>Los clientes, las tarjetas y los saldos son inventados.</b> Los nombres de bancos se usan
  * solo como ejemplo; los números de tarjeta no pertenecen a nadie.</p>
